@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Medication Reminder</title>
+<style>
+
+body {
+    margin: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg,#667eea,#764ba2);
+
+    display: grid;
+    place-items: center;   /* 🔥 PERFECT CENTER */
+
+    min-height: 100vh;
+    padding: 20px;
+}
+#list {
+    max-height:250px;
+    overflow-y:auto;
+    padding-right:5px;
+}
+body {
+    outline: 3px solid red;
+}
+.container {
+    outline: 3px solid yellow;
+}
+
+/* GLASS CONTAINER */
+.container {
+    width: 100%;
+    max-width: 420px;
+
+    margin: auto;  /* ensures centering */
+
+    padding: 22px;
+    border-radius: 25px;
+
+    background: rgba(255,255,255,0.12);
+    backdrop-filter: blur(20px);
+
+    box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+    color: white;
+}
+
+/* INPUTS */
+input, select {
+    width:95%;
+    padding:12px;
+    margin:8px 0;
+    border-radius:10px;
+    border:none;
+    outline:none;
+}
+
+/* BUTTONS */
+button {
+    width:95%;
+    padding:12px;
+    margin:6px 0;
+    border:none;
+    border-radius:10px;
+    background: linear-gradient(45deg,#4f46e5,#7c3aed);
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+    transition:0.3s;
+}
+
+button:hover {
+    transform: scale(1.05);
+    opacity:0.9;
+}
+
+/* MEDICINE CARD */
+li {
+    list-style:none;
+    background: rgba(255,255,255,0.2);
+    margin:12px 0;
+    padding:15px;
+    border-radius:15px;
+    transition:0.3s;
+}
+
+li:hover {
+    transform: translateY(-5px);
+}
+
+.taken { border-left:5px solid #22c55e; }
+.missed { border-left:5px solid #ef4444; }
+.pending { border-left:5px solid #f59e0b; }
+
+/* DARK MODE */
+.dark {
+    background: linear-gradient(135deg,#111,#000);
+}
+
+/* PROGRESS BAR */
+.progress {
+    width:100%;
+    max-width:420px;
+    margin-top: 10px;
+}
+.progress-bar {
+    height:100%;
+    background:limegreen;
+    width:0%;
+    transition:0.5s;
+}
+</style>
+</head>
+
+<body>
+<h2>Signup</h2>
+<input id="sEmail" placeholder="Email"><br>
+<input id="sPass" type="password" placeholder="Password"><br>
+<button onclick="signup()">Signup</button>
+
+<h2>Login</h2>
+<input id="lEmail" placeholder="Email"><br>
+<input id="lPass" type="password" placeholder="Password"><br>
+<button onclick="login()">Login</button>
+
+<p id="msg"></p>
+
+<audio id="alarmSound" loop>
+    <source src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3" type="audio/mpeg">
+</audio>
+
+<div id="toast" style="
+position:fixed;
+bottom:20px;
+right:20px;
+background:#333;
+color:white;
+padding:10px 20px;
+border-radius:8px;
+display:none;">
+</div>
+<div style="display:flex; gap:20px;"></div>
+<div class="container">
+
+<h2>💊 Medication Reminder</h2>
+
+<input type="text" id="search" placeholder="Search..." onkeyup="searchMedicine()">
+
+<input type="text" id="name" placeholder="Medicine Name">
+<input type="time" id="time">
+<input type="number" id="qty" placeholder="Quantity">
+
+<select id="unit">
+<option>mg</option>
+<option>ml</option>
+<option>Tablet</option>
+</select>
+<button onclick="stopAlarm()" style="background:red;">🛑 Stop Alarm</button>
+<button onclick="addMedicine()">Add</button>
+<button onclick="clearAll()">Clear All</button>
+<button onclick="toggleDark()">🌙 Dark Mode</button>
+
+<h3>Medicine List</h3>
+<ul id="list"></ul>
+
+<div id="stats"></div>
+
+</div>
+<div class="progress">
+    <div id="progressBar" class="progress-bar"></div>
+</div>
+
+<script>
+
+let medicines = [];
+
+/* LOAD DATA */
+window.onload = function(){
+    let data = localStorage.getItem("meds");
+    if(data){
+        medicines = JSON.parse(data);
+        display();
+    }
+    if(localStorage.getItem("darkMode") === "true"){
+    document.body.classList.add("dark");
+}
+
+    Notification.requestPermission();
+    setInterval(checkReminder,60000);
+};
+
+/* ADD */
+function addMedicine(){
+    document.getElementById("alarmSound").play().then(a=>a.pause());
+    let name = document.getElementById("name").value;
+    let time = document.getElementById("time").value;
+    let qty = document.getElementById("qty").value;
+    let unit = document.getElementById("unit").value;
+
+    if(!name || !time || !qty){
+        alert("Fill all fields");
+        return;
+    }
+
+    medicines.push({
+        name,
+        time,
+        dose: qty + " " + unit,
+        status: "Pending"
+    });
+
+    save();
+    display();
+    showToast("Medicine Added!");
+
+    document.getElementById("name").value="";
+    document.getElementById("time").value="";
+    document.getElementById("qty").value="";
+}
+
+/* DISPLAY */
+function display(){
+    let list = document.getElementById("list");
+    list.innerHTML = "";
+
+    medicines.forEach((m,i)=>{
+        list.innerHTML += `
+        <li class="${m.status.toLowerCase()}">
+            <b>${m.name}</b> (${m.dose})<br>
+            ⏰ ${m.time}<br>
+            Status: ${m.status}<br>
+
+            ${m.status==="Pending" ? `
+            <button onclick="markTaken(${i})">Taken</button>
+            <button onclick="markMissed(${i})">Missed</button>
+            ` : "Done"}
+
+            <button onclick="deleteMed(${i})">Delete</button>
+        </li>
+        `;
+    });
+
+    updateStats();
+}
+
+/* STATUS */
+function markTaken(i){
+    medicines[i].status="Taken";
+    save(); display();
+}
+
+function markMissed(i){
+    medicines[i].status="Missed";
+    save(); display();
+}
+
+/* DELETE */
+function deleteMed(i){
+    medicines.splice(i,1);
+    save(); display();
+}
+
+function clearAll(){
+    if(confirm("Delete all?")){
+        medicines=[];
+        save(); display();
+    }
+}
+
+/* STORAGE */
+function save(){
+    localStorage.setItem("meds",JSON.stringify(medicines));
+}
+
+/* SEARCH */
+function searchMedicine(){
+    let val = document.getElementById("search").value.toLowerCase();
+    document.querySelectorAll("li").forEach(li=>{
+        li.style.display = li.innerText.toLowerCase().includes(val) ? "" : "none";
+    });
+}
+
+/* DARK MODE */
+function toggleDark(){
+    document.body.classList.toggle("dark");
+    localStorage.setItem("darkMode", document.body.classList.contains("dark"));
+}
+
+/* STATS */
+function updateStats(){
+    let total = medicines.length;
+    let taken = medicines.filter(m=>m.status==="Taken").length;
+    let missed = medicines.filter(m=>m.status==="Missed").length;
+
+    document.getElementById("stats").innerText =
+        `Total: ${total} | Taken: ${taken} | Missed: ${missed}`;
+
+    let percent = total ? (taken/total)*100 : 0;
+    document.getElementById("progressBar").style.width = percent + "%";
+}
+
+/* REMINDER */
+function checkReminder(){
+    let today = new Date().toDateString();
+
+medicines.forEach(m => {
+    if(m.lastUpdated !== today){
+        m.status = "Pending";
+        m.lastUpdated = today;
+    }
+});
+    let now = new Date().toTimeString().slice(0,5);
+
+    medicines.forEach(m=>{
+        if(m.time === now && m.status==="Pending"){
+            
+            let msg = `Time to take ${m.name}`;
+
+            // 🔔 Browser Notification
+            if(Notification.permission==="granted"){
+                new Notification(msg);
+            }
+
+            // 🔊 Voice
+            speechSynthesis.speak(new SpeechSynthesisUtterance(msg));
+
+            // 🔥 REAL ALARM SOUND
+            let alarm = document.getElementById("alarmSound");
+            alarm.play().catch(()=>{});
+
+        }
+    });
+} 
+function stopAlarm(){
+    let alarm = document.getElementById("alarmSound");
+    alarm.pause();
+    alarm.currentTime = 0;
+}
+function showToast(msg){
+    let t = document.getElementById("toast");
+    t.innerText = msg;
+    t.style.display="block";
+
+    setTimeout(()=>t.style.display="none",2000);
+}
+async function signup(){
+    try {
+        let res = await fetch("http://localhost:5000/api/auth/signup",{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({
+                email: document.getElementById("sEmail").value,
+                password: document.getElementById("sPass").value
+            })
+        });
+
+        let data = await res.json();
+        document.getElementById("msg").innerText = data.msg;
+
+    } catch(err){
+        console.log(err);
+        document.getElementById("msg").innerText = "Signup failed";
+    }
+}
+
+    let data = await res.json();
+    console.log(data);
+}
+
+    let data = await res.json();
+    document.getElementById("msg").innerText = data.msg;
+
+
+async function login(){
+    let res = await fetch("http://localhost:5000/api/auth/login",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({
+            email: document.getElementById("lEmail").value,
+            password: document.getElementById("lPass").value
+        })
+    });
+
+    let data = await res.json();
+    document.getElementById("msg").innerText = data.msg;
+
+    if(data.token){
+        localStorage.setItem("token", data.token);
+    }
+}
+</script>
+</body>
+</html>
